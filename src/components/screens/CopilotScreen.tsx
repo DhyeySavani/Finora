@@ -1,235 +1,94 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { 
-  Bot, 
-  Send, 
-  Clock, 
+import React, { useRef, useEffect } from 'react';
+import {
+  Bot,
+  Send,
+  Clock,
   RotateCcw,
+  Info,
+  AlertTriangle,
+  RefreshCw,
+  X,
+  Wrench,
+  Database,
+  FileText,
   ArrowRight,
-  Info
 } from 'lucide-react';
-import { Invoice, TradeDocument, CashFlowMonth, FXExposureRecord, NavigationTab, ChatMessage, ChatAction } from '../../types';
+import { formatDecimalCurrencyDisplay } from '../../api/agent';
+import { CopilotChatController } from '../../hooks/useCopilotChat';
+import { NavigationTab } from '../../types';
 
 interface CopilotScreenProps {
-  invoices: Invoice[];
-  documents: TradeDocument[];
-  cashFlowData: CashFlowMonth[];
-  fxRecords: FXExposureRecord[];
-  onNavigate: (tab: NavigationTab, relatedId?: string) => void;
-  onSelectInvoice: (invoice: Invoice) => void;
+  chat: CopilotChatController;
+  onNavigate?: (tab: NavigationTab, relatedId?: string) => void;
 }
 
-export const CopilotScreen: React.FC<CopilotScreenProps> = ({
-  invoices,
-  documents,
-  cashFlowData,
-  fxRecords,
-  onNavigate,
-  onSelectInvoice,
-}) => {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome-1',
-      sender: 'assistant',
-      timestamp: '09:00 AM',
-      text: "Hello Arjun. I am your BorderPilot financial co-pilot. I analyze Meridian Textiles' current receivables, foreign exchange exposure, cash flow projections, and trade documents. What would you like to check today?",
-    },
-  ]);
-  const [inputQuery, setInputQuery] = useState('');
-  const [isTyping, setIsTyping] = useState(false);
+const SUGGESTED_READONLY_PROMPTS = [
+  'How many overdue invoices are there?',
+  "What are Meridian Textiles' overdue payment escalation rules according to the uploaded documents?",
+  'What are our total outstanding balances across USD, EUR, and GBP?',
+  'Summarize our 6-month cash flow forecast and highlight deficit months.',
+  'What cargo insurance and Hamburg Certificate of Origin checks are documented?',
+];
+
+export const CopilotScreen: React.FC<CopilotScreenProps> = ({ chat, onNavigate }) => {
+  const {
+    conversationId,
+    messages,
+    inputQuery,
+    setInputQuery,
+    isSending,
+    isLoadingHistory,
+    errorState,
+    historyNotice,
+    sendMessage,
+    retryFailedMessage,
+    dismissError,
+    startNewConversation,
+  } = chat;
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
   useEffect(() => {
-    scrollToBottom();
-  }, [messages, isTyping]);
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isSending, errorState]);
 
-  const suggestedQuestions = [
-    'Which invoices need attention first?',
-    'What is our largest currency exposure?',
-    'How is our projected cash balance changing?',
-    'Which trade documents are pending?',
-    'What happens if USD exchange rate drops 5%?',
-  ];
-
-  const generateContextualAnswer = (query: string): { text: string; action?: ChatAction } => {
-    const q = query.toLowerCase().trim();
-
-    if (q.includes('invoice') || q.includes('overdue') || q.includes('attention') || q.includes('payment') || q.includes('first')) {
-      const overdue = invoices.filter((i) => i.status === 'Overdue');
-      const dueSoon = invoices.filter((i) => i.status === 'Due soon');
-
-      if (overdue.length > 0) {
-        const top = overdue[0];
-        const overdueTotal = overdue.reduce((sum, i) => sum + i.amount, 0);
-        return {
-          text: `${top.customer}'s invoice (${top.invoiceNumber}) for $${top.amount.toLocaleString()} USD is currently ${top.status.toLowerCase()} (due on ${top.dueDate}). In total, there are ${overdue.length} overdue invoices totaling $${overdueTotal.toLocaleString()} USD that require immediate follow-up. ${dueSoon.length > 0 ? `Additionally, ${dueSoon[0].customer} has an invoice of €${dueSoon[0].amount.toLocaleString()} EUR due soon on ${dueSoon[0].dueDate}.` : ''}`,
-          action: {
-            label: `Inspect ${top.customer} Invoice (${top.invoiceNumber})`,
-            targetTab: 'invoices',
-            relatedEntityId: top.id,
-            invoiceToOpen: top,
-          },
-        };
-      } else if (dueSoon.length > 0) {
-        return {
-          text: `Good news: There are no overdue invoices in the current record. However, ${dueSoon[0].customer}'s invoice of €${dueSoon[0].amount.toLocaleString()} EUR is due soon on ${dueSoon[0].dueDate}.`,
-          action: {
-            label: 'Open Invoices List',
-            targetTab: 'invoices',
-          },
-        };
-      } else {
-        return {
-          text: 'All recorded invoices are currently up to date or marked as paid. No immediate payment overdue risk detected in the local dataset.',
-          action: {
-            label: 'View Invoices Schedule',
-            targetTab: 'invoices',
-          },
-        };
-      }
-    }
-
-    if (q.includes('currency') || q.includes('largest') || q.includes('fx') || q.includes('exposure')) {
-      const sortedFx = [...fxRecords].sort((a, b) => b.inrEquivalent - a.inrEquivalent);
-      const largest = sortedFx[0];
-      return {
-        text: `Your largest foreign currency exposure is in ${largest.currency}, with an open trade balance of ${largest.symbol}${largest.exposureAmount.toLocaleString()} (approx. ₹${largest.inrLakh.toFixed(2)} Lakh INR at the illustrative rate of ₹${largest.illustrativeRate}/USD). This accounts for ${largest.sharePercent}% of your total foreign currency trade portfolio. Note that the dashboard overall FX risk metric is $84,200 USD equivalent on a 45-day forward basis.`,
-        action: {
-          label: 'Open FX Risk Module',
-          targetTab: 'fx-risk',
-        },
-      };
-    }
-
-    if (q.includes('cash') || q.includes('position') || q.includes('change') || q.includes('changing') || q.includes('projected') || q.includes('liquidity') || q.includes('deficit')) {
-      const deficitMonth = cashFlowData.find((m) => m.inflows < m.outflows);
-      const endMonth = cashFlowData[cashFlowData.length - 1];
-      return {
-        text: `Based on your cash flow projections, opening balance is ₹24.8 Lakh and is projected to rise to ₹${endMonth.closingBalance.toFixed(1)} Lakh by Month 6. However, ${deficitMonth ? `attention is required in ${deficitMonth.label}: outflows (₹${deficitMonth.outflows}L) will exceed inflows (₹${deficitMonth.inflows}L) by ₹${Math.abs(deficitMonth.netChange).toFixed(1)} Lakh due to raw cotton procurement.` : 'all months currently project positive net cash additions.'}`,
-        action: {
-          label: 'Open Cash Flow Schedule',
-          targetTab: 'cash-flow',
-        },
-      };
-    }
-
-    if (q.includes('document') || q.includes('pending') || q.includes('missing') || q.includes('compliance') || q.includes('trade')) {
-      const missing = documents.filter((d) => d.status === 'Missing');
-      const pending = documents.filter((d) => d.status === 'Pending');
-
-      if (missing.length > 0) {
-        return {
-          text: `You have ${missing.length} missing document: "${missing[0].name}" for shipment ${missing[0].shipmentRef} to ${missing[0].customer}. Without it, clearance at ${missing[0].destinationPort} will stall. There are also ${pending.length} pending documents under review by issuing authorities.`,
-          action: {
-            label: `Track Missing ${missing[0].name}`,
-            targetTab: 'documents',
-            relatedEntityId: missing[0].id,
-          },
-        };
-      } else if (pending.length > 0) {
-        return {
-          text: `There are no missing documents, but ${pending.length} documents remain pending: ${pending.map((d) => `"${d.name}" (${d.customer})`).join(', ')}.`,
-          action: {
-            label: 'Track Pending Documents',
-            targetTab: 'documents',
-          },
-        };
-      } else {
-        return {
-          text: 'All trade compliance documents are marked as complete and verified for current shipments.',
-          action: {
-            label: 'View Documents',
-            targetTab: 'documents',
-          },
-        };
-      }
-    }
-
-    if (q.includes('drop') || q.includes('rate') || q.includes('usd') || q.includes('rupee') || q.includes('sensitivity')) {
-      const usdRecord = fxRecords.find((r) => r.currency === 'USD') || fxRecords[0];
-      const baseInr = usdRecord.inrEquivalent;
-      const drop5Val = Math.round(baseInr * 0.95);
-      const diffLakh = ((baseInr - drop5Val) / 100000).toFixed(2);
-      return {
-        text: `If the USD/INR conversion rate drops by 5% (i.e. INR strengthens from ₹85 to ₹80.75), your $58,000 USD open receivables will convert to approx ₹${(drop5Val / 100000).toFixed(2)} Lakh instead of ₹${(baseInr / 100000).toFixed(2)} Lakh—a realization contraction of ₹${diffLakh} Lakh. You can test interactive scenarios in the FX Sensitivity Calculator.`,
-        action: {
-          label: 'Open Sensitivity Calculator',
-          targetTab: 'fx-risk',
-        },
-      };
-    }
-
-    return {
-      text: "I do not have sufficient illustrative mock data in the prototype to answer that inquiry with certainty. As a prototype co-pilot, I only access recorded invoices, exchange rates (USD ₹85, EUR ₹99, GBP ₹113), cash flow schedules, and trade document statuses for Meridian Textiles.",
-    };
-  };
-
-  const handleSendMessage = (textToSend?: string) => {
-    const text = (textToSend || inputQuery).trim();
-    if (!text) return;
-
-    const userMsg: ChatMessage = {
-      id: `user-${Date.now()}`,
-      sender: 'user',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      text,
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    setInputQuery('');
-    setIsTyping(true);
-
-    setTimeout(() => {
-      const response = generateContextualAnswer(text);
-      const botMsg: ChatMessage = {
-        id: `bot-${Date.now()}`,
-        sender: 'assistant',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        text: response.text,
-        suggestedAction: response.action,
-      };
-      setMessages((prev) => [...prev, botMsg]);
-      setIsTyping(false);
-    }, 450);
-  };
-
-  const handleResetChat = () => {
-    setMessages([
-      {
-        id: 'welcome-reset',
-        sender: 'assistant',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        text: "Chat history cleared. What questions do you have regarding Meridian Textiles' international trade finances?",
-      },
-    ]);
-  };
+  const inputDisabled = isSending || isLoadingHistory;
 
   return (
     <div className="space-y-4">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-2 border-b border-[#E7E7E2]">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-xl lg:text-2xl font-bold text-[#111111] tracking-tight">AI Financial Co-Pilot</h2>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-xl lg:text-2xl font-bold text-[#111111] tracking-tight">
+              AI Financial Co-Pilot
+            </h2>
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#ECF9A8] text-[#111111] border border-[#D9F83F]">
-              Prototype Assistant — Uses Sample Data
+              Local Ollama AI — Simulated Snapshot &amp; Demo RAG
             </span>
+            {conversationId && (
+              <span
+                className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#F5F5F2] text-[#8B8D86] border border-[#E7E7E2]"
+                title={`Persisted PostgreSQL conversation ${conversationId}`}
+              >
+                Session {conversationId.slice(0, 8)}
+              </span>
+            )}
           </div>
           <p className="text-xs text-[#8B8D86] mt-1">
-            Query your cross-border trade invoices, foreign exchange exposure, cash flow models, and export paperwork.
+            Read-only PostgreSQL financial queries and semantic trade document retrieval via Ollama (qwen3:4b-instruct &amp; nomic-embed-text).
           </p>
         </div>
 
         <button
-          onClick={handleResetChat}
-          className="self-start sm:self-center px-3 py-1.5 text-xs text-[#8B8D86] hover:text-[#111111] hover:bg-white border border-[#E7E7E2] rounded-lg transition-colors flex items-center gap-1.5"
-          title="Reset conversation"
+          type="button"
+          onClick={startNewConversation}
+          disabled={isLoadingHistory}
+          className="self-start sm:self-center px-3 py-1.5 text-xs text-[#8B8D86] hover:text-[#111111] hover:bg-white border border-[#E7E7E2] rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-50"
+          title="Start a new PostgreSQL conversation session"
         >
           <RotateCcw className="w-3.5 h-3.5" />
-          <span>Reset Session</span>
+          <span>New Conversation</span>
         </button>
       </div>
 
@@ -237,16 +96,40 @@ export const CopilotScreen: React.FC<CopilotScreenProps> = ({
       <div className="p-3.5 bg-white border border-[#E7E7E2] rounded-xl text-[11px] text-[#8B8D86] flex items-center gap-2.5 shadow-xs">
         <Info className="w-4 h-4 text-[#111111] shrink-0" />
         <span>
-          <strong className="text-[#111111]">Simulated Assistant:</strong> Answers are dynamically derived from current prototype memory. Does not connect to live banking networks, SWIFT servers, or external AI APIs.
+          <strong className="text-[#111111]">Read-Only Local Assistant:</strong> Backed by local
+          Ollama (<code>qwen3:4b-instruct</code>) using verified PostgreSQL financial tools and pgvector
+          trade document citations. Uses simulated demo data; cannot modify invoices or execute payments.
         </span>
       </div>
 
+      {/* History Notice */}
+      {historyNotice && (
+        <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900 flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+          <span>{historyNotice}</span>
+        </div>
+      )}
+
       {/* Main Chat Container */}
-      <div className="bg-white rounded-xl border border-[#E7E7E2] shadow-xs flex flex-col h-[520px] overflow-hidden">
+      <div className="bg-white rounded-xl border border-[#E7E7E2] shadow-xs flex flex-col h-[460px] sm:h-[540px] overflow-hidden">
         {/* Messages Stream */}
         <div className="flex-1 p-5 overflow-y-auto space-y-4">
+          {isLoadingHistory && (
+            <div className="p-3 bg-[#F5F5F2] border border-[#E7E7E2] rounded-lg text-[11px] text-[#8B8D86] flex items-center gap-2">
+              <Database className="w-3.5 h-3.5 text-[#111111]" />
+              <span>Restoring saved conversation history from PostgreSQL...</span>
+            </div>
+          )}
+
           {messages.map((msg) => {
             const isBot = msg.sender === 'assistant';
+            const hasMetadata =
+              isBot &&
+              (msg.dataAsOf ||
+                msg.isSimulatedData !== undefined ||
+                (msg.toolsUsed && msg.toolsUsed.length > 0) ||
+                msg.model);
+
             return (
               <div
                 key={msg.id}
@@ -259,17 +142,21 @@ export const CopilotScreen: React.FC<CopilotScreenProps> = ({
                 )}
 
                 <div
-                  className={`max-w-[85%] sm:max-w-[75%] rounded-xl p-4 text-xs shadow-xs ${
+                  className={`max-w-[85%] sm:max-w-[78%] rounded-xl p-4 text-xs shadow-xs ${
                     isBot
                       ? 'bg-[#F5F5F2] border border-[#E7E7E2] text-[#111111]'
                       : 'bg-[#111111] text-white font-medium'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-4 mb-1.5">
-                    <span className={`font-bold text-[11px] ${isBot ? 'text-[#111111]' : 'text-[#D9F83F]'}`}>
-                      {isBot ? 'BorderPilot Assistant' : 'Arjun Mehta'}
+                    <span
+                      className={`font-bold text-[11px] ${isBot ? 'text-[#111111]' : 'text-[#D9F83F]'}`}
+                    >
+                      {isBot ? 'Finora AI Co-Pilot' : 'Arjun Mehta'}
                     </span>
-                    <span className={`text-[10px] flex items-center gap-1 ${isBot ? 'text-[#8B8D86]' : 'text-zinc-400'}`}>
+                    <span
+                      className={`text-[10px] flex items-center gap-1 ${isBot ? 'text-[#8B8D86]' : 'text-zinc-400'}`}
+                    >
                       <Clock className="w-2.5 h-2.5" />
                       {msg.timestamp}
                     </span>
@@ -277,22 +164,134 @@ export const CopilotScreen: React.FC<CopilotScreenProps> = ({
 
                   <p className="leading-relaxed whitespace-pre-wrap">{msg.text}</p>
 
-                  {/* Contextual Action Button */}
-                  {isBot && msg.suggestedAction && (
-                    <div className="mt-3.5 pt-3 border-t border-[#E7E7E2]">
-                      <button
-                        onClick={() => {
-                          if (msg.suggestedAction?.invoiceToOpen) {
-                            onSelectInvoice(msg.suggestedAction.invoiceToOpen);
-                          } else if (msg.suggestedAction?.targetTab) {
-                            onNavigate(msg.suggestedAction.targetTab, msg.suggestedAction.relatedEntityId);
-                          }
-                        }}
-                        className="px-3.5 py-1.5 text-xs font-bold text-[#111111] bg-white hover:bg-[#D9F83F] border border-[#E7E7E2] rounded-lg transition-colors inline-flex items-center gap-1.5 shadow-xs"
-                      >
-                        <span>{msg.suggestedAction.label}</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
+                  {/* Validated Structured Currency Breakdown */}
+                  {isBot && msg.currencyBreakdown && msg.currencyBreakdown.length > 0 && (
+                    <div className="mt-3 p-2.5 bg-white border border-[#E7E7E2] rounded-lg space-y-1.5">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-[#8B8D86]">
+                        Verified Currency Breakdown
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {msg.currencyBreakdown.map((item, idx) => (
+                          <div
+                            key={`${msg.id}-curr-${idx}`}
+                            className="px-2.5 py-1.5 rounded-md bg-[#F5F5F2] border border-[#E7E7E2] text-[11px]"
+                          >
+                            <div className="font-bold text-[#111111]">
+                              {formatDecimalCurrencyDisplay(item.currency, item.amount)}
+                              {item.invoiceCount !== null && (
+                                <span className="ml-1.5 font-normal text-[#8B8D86]">
+                                  ({item.invoiceCount}{' '}
+                                  {item.invoiceCount === 1 ? 'invoice' : 'invoices'})
+                                </span>
+                              )}
+                            </div>
+                            {item.rateToInr && item.rateEffectiveDate && (
+                              <div className="text-[10px] text-[#8B8D86] mt-0.5">
+                                FX Rate: 1 {item.currency} = {item.rateToInr} INR (
+                                {item.rateEffectiveDate})
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Grounded Trade Document Citations (PostgreSQL pgvector) */}
+                  {isBot && msg.citations && msg.citations.length > 0 && (
+                    <div className="mt-3 p-2.5 bg-white border border-[#E7E7E2] rounded-lg space-y-2">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-[#8B8D86]">
+                        Verified Document Sources ({msg.citations.length})
+                      </span>
+                      <div className="space-y-2">
+                        {msg.citations.map((cit, idx) => (
+                          <div
+                            key={`${msg.id}-cit-${cit.chunkId}-${idx}`}
+                            className="p-2.5 rounded-md bg-[#F5F5F2] border border-[#E7E7E2] text-[11px] space-y-1"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="font-bold text-[#111111] flex items-center gap-1.5">
+                                <FileText className="w-3.5 h-3.5 text-[#111111] shrink-0" />
+                                <span>{cit.sourceFilename || cit.documentName}</span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1 text-[10px] text-[#8B8D86]">
+                                {cit.pageNumber && (
+                                  <span className="px-1.5 py-0.5 rounded bg-white border border-[#E7E7E2] text-[#111111] font-medium">
+                                    Page {cit.pageNumber}
+                                  </span>
+                                )}
+                                {cit.sectionTitle && (
+                                  <span className="px-1.5 py-0.5 rounded bg-white border border-[#E7E7E2] max-w-[180px] truncate">
+                                    {cit.sectionTitle}
+                                  </span>
+                                )}
+                                {cit.similarityScore !== null && (
+                                  <span className="px-1.5 py-0.5 rounded bg-white border border-[#E7E7E2] font-mono">
+                                    Sim {cit.similarityScore.toFixed(2)}
+                                  </span>
+                                )}
+                                {cit.isDemoDocument && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#ECF9A8] border border-[#D9F83F] text-[#111111] font-semibold">
+                                    Demo Doc
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <p className="text-[#8B8D86] whitespace-pre-wrap leading-relaxed">
+                              {cit.excerpt}
+                            </p>
+                            {onNavigate && (
+                              <button
+                                type="button"
+                                onClick={() => onNavigate('documents', cit.documentId)}
+                                className="px-2.5 py-1 text-[10px] font-bold text-[#111111] bg-white hover:bg-[#D9F83F] border border-[#E7E7E2] rounded-md inline-flex items-center gap-1 transition-colors"
+                              >
+                                <span>View Document in Finora</span>
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Diagnostic / Validation Warnings */}
+                  {isBot && msg.warnings && msg.warnings.length > 0 && (
+                    <div className="mt-2.5 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-900 space-y-1">
+                      {msg.warnings.map((warning, idx) => (
+                        <div key={`${msg.id}-warn-${idx}`} className="flex items-start gap-1.5">
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+                          <span>{warning}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Verified Provenance Strip */}
+                  {hasMetadata && (
+                    <div className="mt-3 pt-2 border-t border-[#E7E7E2] flex flex-wrap items-center gap-1.5 text-[10px] text-[#8B8D86]">
+                      {msg.dataAsOf && (
+                        <span className="px-2 py-0.5 rounded bg-white border border-[#E7E7E2] text-[#111111] font-medium">
+                          As of {msg.dataAsOf}
+                        </span>
+                      )}
+                      {msg.isSimulatedData && (
+                        <span className="px-2 py-0.5 rounded bg-[#ECF9A8] border border-[#D9F83F] text-[#111111] font-semibold">
+                          Simulated Snapshot
+                        </span>
+                      )}
+                      {msg.toolsUsed && msg.toolsUsed.length > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-white border border-[#E7E7E2] inline-flex items-center gap-1">
+                          <Wrench className="w-2.5 h-2.5" />
+                          <span>Tools: {msg.toolsUsed.join(', ')}</span>
+                        </span>
+                      )}
+                      {msg.model && (
+                        <span className="px-2 py-0.5 rounded bg-white border border-[#E7E7E2]">
+                          Model: {msg.model}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -306,15 +305,61 @@ export const CopilotScreen: React.FC<CopilotScreenProps> = ({
             );
           })}
 
-          {/* Typing Indicator */}
-          {isTyping && (
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-[#111111] text-[#D9F83F] font-bold flex items-center justify-center shrink-0 shadow-xs">
+          {/* Honest CPU AI Processing Indicator */}
+          {isSending && (
+            <div className="flex items-start gap-3" role="status" aria-live="polite">
+              <div className="w-8 h-8 rounded-lg bg-[#111111] text-[#D9F83F] font-bold flex items-center justify-center shrink-0 shadow-xs mt-0.5">
                 <Bot className="w-4 h-4" />
               </div>
-              <div className="bg-[#F5F5F2] border border-[#E7E7E2] rounded-xl px-4 py-3 text-xs text-[#111111] flex items-center gap-2">
-                <span className="inline-block w-2 h-2 bg-[#D9F83F] rounded-full animate-ping" />
-                <span className="text-[11px] font-medium text-[#8B8D86] ml-1">Analyzing financial state...</span>
+              <div className="bg-[#F5F5F2] border border-[#E7E7E2] rounded-xl px-4 py-3 text-xs text-[#111111] space-y-1 max-w-[80%]">
+                <div className="flex items-center gap-2 font-semibold">
+                  <span className="inline-block w-2 h-2 bg-[#111111] rounded-full animate-ping" />
+                  <span>Waiting for local Ollama AI response (qwen3:4b-instruct on CPU)...</span>
+                </div>
+                <p className="text-[11px] text-[#8B8D86]">
+                  Local CPU inference with PostgreSQL financial or RAG retrieval typically takes
+                  30–60 seconds. You can browse other tabs without losing this conversation.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Friendly Timeout / Network / Backend Error Card */}
+          {errorState && !isSending && (
+            <div
+              role="alert"
+              className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-900 space-y-2"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="font-bold">Local AI Request Failed</div>
+                    <p className="text-[11px] mt-0.5">{errorState.message}</p>
+                    <p className="text-[10px] text-red-700 mt-1">
+                      Failed question: &ldquo;{errorState.failedQuery}&rdquo;
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={dismissError}
+                  aria-label="Dismiss error"
+                  className="text-red-600 hover:text-red-900 p-0.5"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={retryFailedMessage}
+                  disabled={inputDisabled}
+                  className="px-3 py-1.5 text-[11px] font-bold bg-white hover:bg-red-100 text-red-900 border border-red-300 rounded-lg inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>Retry Question</span>
+                </button>
               </div>
             </div>
           )}
@@ -322,17 +367,18 @@ export const CopilotScreen: React.FC<CopilotScreenProps> = ({
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Suggested Quick Questions */}
+        {/* Suggested Read-Only Quick Questions */}
         <div className="p-3.5 bg-[#F5F5F2] border-t border-[#E7E7E2]">
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#8B8D86] block mb-2">
-            Suggested Prompts (Click to inquire)
+            Read-Only Suggested Prompts (Click to Ask Local Ollama)
           </span>
           <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-            {suggestedQuestions.map((q, idx) => (
+            {SUGGESTED_READONLY_PROMPTS.map((q, idx) => (
               <button
                 key={idx}
-                onClick={() => handleSendMessage(q)}
-                disabled={isTyping}
+                type="button"
+                onClick={() => sendMessage(q)}
+                disabled={inputDisabled}
                 className="shrink-0 px-3 py-1.5 text-[11px] font-semibold text-[#111111] bg-white hover:bg-[#D9F83F] border border-[#E7E7E2] rounded-full transition-colors disabled:opacity-50"
               >
                 {q}
@@ -346,25 +392,26 @@ export const CopilotScreen: React.FC<CopilotScreenProps> = ({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              handleSendMessage();
+              sendMessage();
             }}
             className="flex items-center gap-2.5"
           >
             <input
               type="text"
-              placeholder="Ask questions about invoices, FX exposure, cash flow, or documentation..."
+              aria-label="Ask Finora AI Co-Pilot"
+              placeholder="Ask read-only questions about invoices, overdue rules, FX rates, cash flow, or trade docs..."
               value={inputQuery}
               onChange={(e) => setInputQuery(e.target.value)}
-              disabled={isTyping}
+              disabled={inputDisabled}
               className="flex-1 py-2 px-3 text-xs bg-[#F5F5F2] text-[#111111] border border-[#E7E7E2] rounded-lg focus:bg-white focus:border-[#111111] transition-colors disabled:opacity-50"
             />
             <button
               type="submit"
-              disabled={!inputQuery.trim() || isTyping}
+              disabled={!inputQuery.trim() || inputDisabled}
               className="px-4 py-2 text-xs font-bold text-[#111111] bg-[#D9F83F] hover:bg-[#c8ea2e] disabled:bg-[#F5F5F2] disabled:text-[#8B8D86] rounded-lg transition-colors flex items-center gap-1.5 shadow-xs"
               aria-label="Send message to co-pilot"
             >
-              <span>Send</span>
+              <span>{isSending ? 'Waiting...' : 'Send'}</span>
               <Send className="w-3.5 h-3.5 text-[#111111]" />
             </button>
           </form>

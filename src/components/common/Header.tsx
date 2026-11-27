@@ -42,7 +42,7 @@ const TAB_TITLES: Record<NavigationTab, { title: string; subtitle: string }> = {
   },
   copilot: {
     title: 'AI Financial Co-Pilot',
-    subtitle: 'Simulated operational co-pilot answering inquiries using active trade telemetry',
+    subtitle: 'Local Ollama financial & trade document RAG co-pilot backed by PostgreSQL',
   },
 };
 
@@ -89,28 +89,28 @@ export const Header: React.FC<HeaderProps> = ({ currentTab, alerts, onNavigate, 
   const pageInfo = TAB_TITLES[currentTab] || { title: 'Dashboard', subtitle: '' };
 
   return (
-    <header className="sticky top-0 z-30 bg-[#FFFFFF] border-b border-[#E7E7E2] px-4 lg:px-8 py-3.5 flex items-center justify-between shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+    <header className="sticky top-0 z-30 bg-[#FFFFFF] border-b border-[#E7E7E2] px-3 sm:px-4 lg:px-8 py-3 sm:py-3.5 flex items-center justify-between gap-2 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
       {/* Left: Mobile Toggle + Breadcrumb & Title */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
         <button
           onClick={onToggleMobileMenu}
-          className="lg:hidden p-1.5 rounded-lg border border-[#E7E7E2] text-[#8B8D86] hover:text-[#111111] hover:bg-[#F5F5F2] transition-colors"
+          className="lg:hidden p-1.5 rounded-lg border border-[#E7E7E2] text-[#8B8D86] hover:text-[#111111] hover:bg-[#F5F5F2] transition-colors shrink-0"
           aria-label="Toggle navigation menu"
         >
           <Menu className="w-5 h-5" />
         </button>
 
-        <div className="flex flex-col">
-          <div className="flex items-center gap-2 text-[11px] text-[#8B8D86] font-medium">
-            <span className="text-[#111111] font-semibold">BorderPilot</span>
+        <div className="flex flex-col min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] text-[#8B8D86] font-medium truncate">
+            <span className="text-[#111111] font-semibold">Finora</span>
             <span>/</span>
-            <span className="capitalize">{currentTab.replace('-', ' ')}</span>
+            <span className="capitalize truncate">{currentTab.replace('-', ' ')}</span>
           </div>
-          <div className="flex items-center gap-2.5 mt-0.5">
-            <h1 className="text-base sm:text-lg lg:text-xl font-bold text-[#111111] tracking-tight">
+          <div className="flex items-center gap-2.5 mt-0.5 min-w-0">
+            <h1 className="text-sm sm:text-lg lg:text-xl font-bold text-[#111111] tracking-tight truncate">
               {pageInfo.title}
             </h1>
-            <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#ECF9A8] text-[#111111] border border-[#D9F83F]">
+            <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#ECF9A8] text-[#111111] border border-[#D9F83F] shrink-0">
               <Sparkles className="w-3 h-3 text-[#111111]" />
               Pro Prototype
             </span>
@@ -119,27 +119,27 @@ export const Header: React.FC<HeaderProps> = ({ currentTab, alerts, onNavigate, 
       </div>
 
       {/* Right Controls */}
-      <div className="flex items-center gap-2.5 sm:gap-3">
+      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
         {/* Company Selector */}
         <div className="relative" ref={companyRef}>
           <button
             ref={companyBtnRef}
             onClick={() => setShowCompanyMenu(!showCompanyMenu)}
-            className="flex items-center gap-2 px-3 py-1.5 text-xs font-semibold text-[#111111] bg-[#F5F5F2] hover:bg-[#EBEBE6] border border-[#E7E7E2] rounded-lg transition-colors"
+            className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 text-xs font-semibold text-[#111111] bg-[#F5F5F2] hover:bg-[#EBEBE6] border border-[#E7E7E2] rounded-lg transition-colors"
             aria-label="Select Company"
             aria-expanded={showCompanyMenu}
           >
-            <div className="w-5 h-5 rounded bg-[#111111] text-[#D9F83F] flex items-center justify-center font-bold text-[10px]">
+            <div className="w-5 h-5 rounded bg-[#111111] text-[#D9F83F] flex items-center justify-center font-bold text-[10px] shrink-0">
               M
             </div>
-            <span className="max-w-[110px] sm:max-w-[190px] truncate">
+            <span className="hidden sm:inline max-w-[190px] truncate">
               {COMPANY_INFO.name}
             </span>
-            <ChevronDown className="w-3.5 h-3.5 text-[#8B8D86]" />
+            <ChevronDown className="w-3.5 h-3.5 text-[#8B8D86] shrink-0" />
           </button>
 
           {showCompanyMenu && (
-            <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl border border-[#E7E7E2] shadow-xl py-2 z-50 text-xs animate-in fade-in zoom-in-95 duration-100">
+            <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:top-auto sm:absolute sm:right-0 sm:mt-2 sm:w-80 bg-white rounded-xl border border-[#E7E7E2] shadow-xl py-2 z-50 text-xs animate-in fade-in zoom-in-95 duration-100">
               <div className="px-4 py-3 border-b border-[#E7E7E2] bg-[#F5F5F2]">
                 <p className="font-bold text-[#111111] text-sm">{COMPANY_INFO.name}</p>
                 <p className="text-[#8B8D86] text-[11px] mt-0.5">{COMPANY_INFO.division}</p>
@@ -180,7 +180,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab, alerts, onNavigate, 
           </button>
 
           {showNotifications && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-xl border border-[#E7E7E2] shadow-xl py-2 z-50">
+            <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:top-auto sm:absolute sm:right-0 sm:mt-2 sm:w-96 bg-white rounded-xl border border-[#E7E7E2] shadow-xl py-2 z-50">
               <div className="px-4 py-3 border-b border-[#E7E7E2] flex items-center justify-between bg-[#F5F5F2]">
                 <span className="font-bold text-xs text-[#111111] uppercase tracking-wider">
                   Priority Risk Alerts
@@ -225,7 +225,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab, alerts, onNavigate, 
         </div>
 
         {/* User Profile */}
-        <div className="flex items-center gap-2.5 pl-2 border-l border-[#E7E7E2]">
+        <div className="flex items-center gap-2.5 pl-1.5 sm:pl-2 border-l border-[#E7E7E2]">
           <div className="w-8 h-8 rounded-lg bg-[#111111] text-[#D9F83F] font-bold text-xs flex items-center justify-center">
             AM
           </div>

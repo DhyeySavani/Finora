@@ -3,7 +3,7 @@ import { CheckCircle2, AlertCircle, Info, X, RotateCcw } from 'lucide-react';
 
 export interface ToastMessage {
   id: string;
-  type: 'success' | 'warning' | 'info';
+  type: 'success' | 'warning' | 'info' | 'error';
   title: string;
   message: string;
   onUndo?: () => void;
@@ -20,7 +20,7 @@ export const ToastContainer: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
     <div
       role="region"
       aria-label="Notifications"
-      className="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none"
+      className="fixed bottom-4 left-3 right-3 sm:left-auto sm:right-5 sm:bottom-5 z-50 flex flex-col gap-2.5 sm:max-w-sm sm:w-full pointer-events-none"
     >
       {toasts.map((toast) => (
         <ToastItem key={toast.id} toast={toast} onDismiss={onDismiss} />
@@ -47,6 +47,8 @@ const ToastItem: React.FC<{ toast: ToastMessage; onDismiss: (id: string) => void
       ? 'border-[#BDE3D1] bg-[#FFFFFF]'
       : toast.type === 'warning'
       ? 'border-[#F5DCB2] bg-[#FFFFFF]'
+      : toast.type === 'error'
+      ? 'border-[#F6CECE] bg-[#FFFFFF]'
       : 'border-[#E7E7E2] bg-[#FFFFFF]';
 
   const icon =
@@ -54,6 +56,8 @@ const ToastItem: React.FC<{ toast: ToastMessage; onDismiss: (id: string) => void
       <CheckCircle2 className="w-4 h-4 text-[#39765A] shrink-0 mt-0.5" />
     ) : toast.type === 'warning' ? (
       <AlertCircle className="w-4 h-4 text-[#A87524] shrink-0 mt-0.5" />
+    ) : toast.type === 'error' ? (
+      <AlertCircle className="w-4 h-4 text-[#B94A48] shrink-0 mt-0.5" />
     ) : (
       <Info className="w-4 h-4 text-[#111111] shrink-0 mt-0.5" />
     );

@@ -95,11 +95,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="h-16 flex items-center justify-between px-6 border-b border-[#E7E7E2] bg-[#FFFFFF]">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-lg bg-[#111111] flex items-center justify-center text-[#D9F83F] font-bold text-sm tracking-wider shadow-sm">
-              BP
+              FN
             </div>
             <div>
               <span className="font-bold text-base text-[#111111] tracking-tight block">
-                BorderPilot
+                Finora
               </span>
               <span className="text-[10px] text-[#8B8D86] font-semibold tracking-wider block uppercase">
                 Trade Financial Co-Pilot

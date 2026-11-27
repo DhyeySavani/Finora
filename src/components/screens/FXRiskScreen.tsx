@@ -5,16 +5,27 @@ import {
   ArrowUpRight, 
   ArrowDownRight,
   AlertCircle,
-  RotateCcw
+  RotateCcw,
+  RefreshCw
 } from 'lucide-react';
 import { FXExposureRecord } from '../../types';
 import { EXCHANGE_RATES_LABEL } from '../../data/mockData';
 
 interface FXRiskScreenProps {
   fxRecords: FXExposureRecord[];
+  isLoading?: boolean;
+  error?: string | null;
+  asOfDate?: string | null;
+  onRetry?: () => void;
 }
 
-export const FXRiskScreen: React.FC<FXRiskScreenProps> = ({ fxRecords }) => {
+export const FXRiskScreen: React.FC<FXRiskScreenProps> = ({
+  fxRecords = [],
+  isLoading = false,
+  error = null,
+  asOfDate = null,
+  onRetry,
+}) => {
   const [selectedCurrency, setSelectedCurrency] = useState<'USD' | 'EUR' | 'GBP' | 'ALL'>('USD');
   const [inputString, setInputString] = useState<string>('5');
   const [rateShiftPercent, setRateShiftPercent] = useState<number>(5);
@@ -28,16 +39,18 @@ export const FXRiskScreen: React.FC<FXRiskScreenProps> = ({ fxRecords }) => {
   let targetSymbol = '$';
   let targetBaseInr = 0;
 
-  if (selectedCurrency === 'ALL') {
-    targetExposureAmount = 0;
-    targetBaseInr = totalInrEquivalent;
-  } else {
-    const record = fxRecords.find((r) => r.currency === selectedCurrency) || fxRecords[0];
-    targetExposureAmount = record.exposureAmount;
-    targetCurrencyCode = record.currency;
-    targetBaseRate = record.illustrativeRate;
-    targetSymbol = record.symbol;
-    targetBaseInr = record.inrEquivalent;
+  if (fxRecords.length > 0) {
+    if (selectedCurrency === 'ALL') {
+      targetExposureAmount = 0;
+      targetBaseInr = totalInrEquivalent;
+    } else {
+      const record = fxRecords.find((r) => r.currency === selectedCurrency) || fxRecords[0];
+      targetExposureAmount = record.exposureAmount;
+      targetCurrencyCode = record.currency;
+      targetBaseRate = record.illustrativeRate;
+      targetSymbol = record.symbol;
+      targetBaseInr = record.inrEquivalent;
+    }
   }
 
   // Safe validation logic (Rule 5: Prevent Errors)
@@ -91,14 +104,26 @@ export const FXRiskScreen: React.FC<FXRiskScreenProps> = ({ fxRecords }) => {
   const simulatedRate = (targetBaseRate * (1 + effectiveShift / 100)).toFixed(2);
 
   const shiftPresets = [-5, -2, 0, 2, 5];
-  const topCurrency = [...fxRecords].sort((a, b) => b.inrEquivalent - a.inrEquivalent)[0];
+  const topCurrency =
+    fxRecords.length > 0
+      ? [...fxRecords].sort((a, b) => b.inrEquivalent - a.inrEquivalent)[0]
+      : null;
 
   return (
     <div className="space-y-6">
       {/* Page Title & Exchange Rate Disclaimer */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-[#E7E7E2]">
         <div>
-          <h2 className="text-xl lg:text-2xl font-bold text-[#111111] tracking-tight">Foreign Exchange (FX) Risk</h2>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-xl lg:text-2xl font-bold text-[#111111] tracking-tight">
+              Foreign Exchange (FX) Risk
+            </h2>
+            {asOfDate && (
+              <span className="text-[11px] font-medium text-[#111111] bg-[#ECF9A8] px-2.5 py-0.5 rounded-full border border-[#D9F83F]">
+                PostgreSQL Live • As of {asOfDate}
+              </span>
+            )}
+          </div>
           <p className="text-xs text-[#8B8D86] mt-1">
             Monitor unhedged foreign receivables, evaluate currency sensitivity, and assess margin exposure.
           </p>
@@ -109,6 +134,43 @@ export const FXRiskScreen: React.FC<FXRiskScreenProps> = ({ fxRecords }) => {
           <span>{EXCHANGE_RATES_LABEL}</span>
         </div>
       </div>
+
+      {/* API Error Banner */}
+      {error && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+            <div>
+              <div className="font-bold">Unable to Load FX Exposure Data from PostgreSQL</div>
+              <p className="text-[11px] mt-0.5">{error}</p>
+            </div>
+          </div>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="self-start sm:self-center px-3 py-1.5 text-[11px] font-bold bg-white hover:bg-red-100 text-red-900 border border-red-300 rounded-lg inline-flex items-center gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry Load</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {isLoading && fxRecords.length === 0 ? (
+        <div className="p-10 rounded-xl bg-white border border-[#E7E7E2] text-center text-xs text-[#8B8D86]">
+          Loading FX exposure snapshots from PostgreSQL...
+        </div>
+      ) : fxRecords.length === 0 ? (
+        <div className="p-10 rounded-xl bg-white border border-[#E7E7E2] text-center text-xs text-[#8B8D86]">
+          No FX exposure records available.
+        </div>
+      ) : (
+        <>
 
       {/* FX Rates Reference Banner */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -146,15 +208,20 @@ export const FXRiskScreen: React.FC<FXRiskScreenProps> = ({ fxRecords }) => {
               Comparison against previous review cycle (₹{(totalInrEquivalent / 100000).toFixed(2)} Lakh total portfolio)
             </p>
           </div>
-          <div className="px-3 py-1 rounded-full bg-[#ECF9A8] text-[#111111] text-xs font-bold border border-[#D9F83F]">
-            Dominant Risk: {topCurrency.currency} ({topCurrency.sharePercent}% of total)
-          </div>
+          {topCurrency && (
+            <div className="px-3 py-1 rounded-full bg-[#ECF9A8] text-[#111111] text-xs font-bold border border-[#D9F83F]">
+              Dominant Risk: {topCurrency.currency} ({topCurrency.sharePercent}% of total)
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {fxRecords.map((record) => {
             const diffAmount = record.exposureAmount - record.previousExposureAmount;
-            const diffPercent = ((diffAmount / record.previousExposureAmount) * 100).toFixed(1);
+            const diffPercent =
+              record.previousExposureAmount > 0
+                ? ((diffAmount / record.previousExposureAmount) * 100).toFixed(1)
+                : '0.0';
             const isIncrease = diffAmount > 0;
 
             return (
@@ -245,7 +312,7 @@ export const FXRiskScreen: React.FC<FXRiskScreenProps> = ({ fxRecords }) => {
               <label className="block text-xs font-semibold text-[#111111] mb-1.5">
                 Target Portfolio / Currency
               </label>
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {(['USD', 'EUR', 'GBP', 'ALL'] as const).map((curr) => (
                   <button
                     key={curr}
@@ -375,7 +442,7 @@ export const FXRiskScreen: React.FC<FXRiskScreenProps> = ({ fxRecords }) => {
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="p-3.5 bg-[#1C1C1C] rounded-lg border border-[#333333]">
                 <span className="text-[11px] text-[#8B8D86] block">Recalculated INR Value</span>
                 <span className="text-xl font-bold text-[#D9F83F] mt-0.5 block font-mono">
@@ -432,6 +499,8 @@ export const FXRiskScreen: React.FC<FXRiskScreenProps> = ({ fxRecords }) => {
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

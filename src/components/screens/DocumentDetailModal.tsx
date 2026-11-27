@@ -1,5 +1,16 @@
-import React, { useRef } from 'react';
-import { X, FileText, CheckCircle2, Clock, Building, Anchor, Info } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  X,
+  FileText,
+  CheckCircle2,
+  Clock,
+  Building,
+  Anchor,
+  Info,
+  Database,
+  AlertTriangle,
+} from 'lucide-react';
+import { DocumentChunkSummaryDto, fetchDocumentDetail } from '../../api/documents';
 import { TradeDocument } from '../../types';
 import { StatusBadge } from '../common/Badge';
 import { useModalFocus } from '../../hooks/useModalFocus';
@@ -16,13 +27,55 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
   onUpdateStatus,
 }) => {
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const [chunks, setChunks] = useState<DocumentChunkSummaryDto[]>([]);
+  const [chunksLoading, setChunksLoading] = useState(false);
+  const [chunksError, setChunksError] = useState<string | null>(null);
 
-  // Hook manages focus trap, Escape dismissal, and returns focus to triggering element
   const modalContainerRef = useModalFocus({
     isOpen: !!document,
     onClose,
     initialFocusRef: closeBtnRef,
   });
+
+  useEffect(() => {
+    if (!document) {
+      setChunks([]);
+      setChunksError(null);
+      setChunksLoading(false);
+      return;
+    }
+    if (document.indexingStatus !== 'indexed' && (document.chunkCount ?? 0) === 0) {
+      setChunks([]);
+      setChunksError(null);
+      setChunksLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setChunksLoading(true);
+    setChunksError(null);
+    fetchDocumentDetail(document.id, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setChunks(res.chunks);
+        }
+      })
+      .catch((err) => {
+        if ((err instanceof DOMException && err.name === 'AbortError') || controller.signal.aborted) {
+          return;
+        }
+        setChunksError(
+          err instanceof Error ? err.message : 'Unable to load stored document chunks.'
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setChunksLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [document]);
 
   if (!document) return null;
 
@@ -34,9 +87,9 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
       aria-labelledby="doc-modal-title"
       onClick={onClose}
     >
-      <div 
+      <div
         ref={modalContainerRef}
-        className="bg-white border border-[#E7E7E2] rounded-xl max-w-xl w-full shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="bg-white border border-[#E7E7E2] rounded-xl max-w-2xl w-full shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -46,14 +99,25 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
               <FileText className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 id="doc-modal-title" className="text-base font-bold text-[#111111]">
                   {document.name}
                 </h2>
                 <StatusBadge status={document.status} />
+                {document.indexingStatus && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-[#E7E7E2] text-[#111111]">
+                    {document.indexingStatus === 'indexed'
+                      ? `RAG Indexed (${chunks.length || document.chunkCount || 0} chunks)`
+                      : document.indexingStatus === 'needs_ocr'
+                        ? 'Needs OCR'
+                        : 'Metadata Only'}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-[#8B8D86] mt-0.5">
                 Type: {document.type} • Shipment Ref: {document.shipmentRef}
+                {document.sourceFilename ? ` • File: ${document.sourceFilename}` : ''}
+                {document.pageCount ? ` • ${document.pageCount} page(s)` : ''}
               </p>
             </div>
           </div>
@@ -94,10 +158,19 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
             <div>
               <span className="text-[11px] font-medium text-[#8B8D86] block">Required Deadline</span>
               <span className="font-bold text-xs text-[#111111] block mt-0.5">
-                {document.deadlineDate} <span className="text-[#8B8D86] font-normal">(Updated: {document.lastUpdated})</span>
+                {document.deadlineDate}{' '}
+                <span className="text-[#8B8D86] font-normal">(Updated: {document.lastUpdated})</span>
               </span>
             </div>
           </div>
+
+          {/* Needs OCR Warning */}
+          {document.indexingStatus === 'needs_ocr' && document.indexingError && (
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <span>{document.indexingError}</span>
+            </div>
+          )}
 
           {/* Operational Notes */}
           <div className="p-4 rounded-xl bg-white border border-[#E7E7E2] space-y-1">
@@ -105,11 +178,57 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
             <p className="text-[#8B8D86] leading-relaxed">{document.notes}</p>
           </div>
 
+          {/* Indexed Chunks Preview */}
+          {(chunksLoading || chunks.length > 0 || chunksError) && (
+            <div className="p-4 rounded-xl bg-[#F5F5F2] border border-[#E7E7E2] space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-xs text-[#111111] flex items-center gap-1.5">
+                  <Database className="w-3.5 h-3.5" />
+                  Indexed Semantic Passages ({chunks.length})
+                </span>
+                {document.isDemoDocument && (
+                  <span className="px-2 py-0.5 rounded bg-[#ECF9A8] border border-[#D9F83F] text-[10px] font-semibold">
+                    Demo Document
+                  </span>
+                )}
+              </div>
+
+              {chunksLoading && (
+                <p className="text-[11px] text-[#8B8D86]">Loading chunks from PostgreSQL...</p>
+              )}
+              {chunksError && (
+                <p className="text-[11px] text-[#B94A48]">{chunksError}</p>
+              )}
+              {!chunksLoading && chunks.length > 0 && (
+                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                  {chunks.map((chunk) => (
+                    <div
+                      key={chunk.id}
+                      className="p-2.5 rounded-lg bg-white border border-[#E7E7E2] text-[11px] space-y-1"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#8B8D86]">
+                        <span className="font-semibold text-[#111111]">
+                          Chunk #{chunk.chunk_index + 1}
+                          {chunk.page_number ? ` • Page ${chunk.page_number}` : ''}
+                          {chunk.section_title ? ` • ${chunk.section_title}` : ''}
+                        </span>
+                        <span>{chunk.embedding_model}</span>
+                      </div>
+                      <p className="text-[#111111] whitespace-pre-wrap leading-relaxed">
+                        {chunk.chunk_text}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Explanatory Notice */}
           <div className="p-3 bg-[#ECF9A8] border border-[#D9F83F] rounded-xl text-[11px] text-[#111111] flex items-start gap-2">
             <Info className="w-4 h-4 text-[#111111] shrink-0 mt-0.5" />
             <div>
-              <strong>Compliance Workflow:</strong> Tracks customs paperwork to avoid port demurrage, customs detention, and clearance delays. Status can be changed or reverted at any time.
+              <strong>Compliance &amp; RAG Workflow:</strong> Tracks customs paperwork in PostgreSQL and indexes uploaded synthetic trade files locally via Ollama <code>nomic-embed-text</code>.
             </div>
           </div>
         </div>

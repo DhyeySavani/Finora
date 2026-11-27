@@ -1,20 +1,19 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   NavigationTab, 
   Invoice, 
   InvoiceStatus,
   TradeDocument, 
   AlertItem, 
-  CashFlowMonth 
+  FXExposureRecord
 } from './types';
 import { 
-  INITIAL_INVOICES, 
-  INITIAL_DOCUMENTS, 
-  INITIAL_ALERTS, 
-  FX_EXPOSURE_RECORDS, 
-  calculateCashFlow, 
-  OPENING_CASH_BALANCE 
+  INITIAL_ALERTS
 } from './data/mockData';
+import { fetchInvoices, fetchInvoiceById, updateInvoiceStatus } from './api/invoices';
+import { fetchOverview } from './api/dashboard';
+import { fetchDocumentDetail, fetchDocuments } from './api/documents';
+import { useCopilotChat } from './hooks/useCopilotChat';
 import { Sidebar } from './components/common/Sidebar';
 import { Header } from './components/common/Header';
 import { ToastContainer, ToastMessage } from './components/common/Toast';
@@ -32,8 +31,14 @@ import { CopilotScreen } from './components/screens/CopilotScreen';
 
 export function App() {
   const [currentTab, setCurrentTab] = useState<NavigationTab>('overview');
-  const [invoices, setInvoices] = useState<Invoice[]>(INITIAL_INVOICES);
-  const [documents, setDocuments] = useState<TradeDocument[]>(INITIAL_DOCUMENTS);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [invoicesLoading, setInvoicesLoading] = useState<boolean>(true);
+  const [invoicesError, setInvoicesError] = useState<string | null>(null);
+  const [invoiceRefreshKey, setInvoiceRefreshKey] = useState<number>(0);
+  const [isUpdatingInvoiceStatus, setIsUpdatingInvoiceStatus] = useState<boolean>(false);
+  const [documents, setDocuments] = useState<TradeDocument[]>([]);
+  const [documentsLoading, setDocumentsLoading] = useState<boolean>(true);
+  const [documentsError, setDocumentsError] = useState<string | null>(null);
   const [alerts, setAlerts] = useState<AlertItem[]>(INITIAL_ALERTS);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -42,16 +47,18 @@ export function App() {
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [selectedDocument, setSelectedDocument] = useState<TradeDocument | null>(null);
   const [invoiceToConfirmPay, setInvoiceToConfirmPay] = useState<Invoice | null>(null);
-
-  // Cash flow schedule calculated from single source of truth
-  const cashFlowData: CashFlowMonth[] = calculateCashFlow(OPENING_CASH_BALANCE);
+  const [fxExposures, setFxExposures] = useState<FXExposureRecord[]>([]);
+  const [fxLoading, setFxLoading] = useState<boolean>(true);
+  const [fxError, setFxError] = useState<string | null>(null);
+  const [fxAsOfDate, setFxAsOfDate] = useState<string | null>(null);
+  const copilotChat = useCopilotChat();
 
   // Overdue and missing counts for badges
   const overdueCount = invoices.filter((i) => i.status === 'Overdue').length;
   const missingDocsCount = documents.filter((d) => d.status === 'Missing').length;
 
-  const addToast = (
-    type: 'success' | 'warning' | 'info',
+  const addToast = useCallback((
+    type: 'success' | 'warning' | 'info' | 'error',
     title: string,
     message: string,
     onUndo?: () => void,
@@ -66,35 +73,190 @@ export function App() {
       undoLabel,
     };
     setToasts((prev) => [...prev, newToast]);
-  };
+  }, []);
+
+  const syncOverdueAlertWithInvoices = useCallback((latestInvoices: Invoice[]) => {
+    const northstar = latestInvoices.find(
+      (inv) => inv.externalId === 'inv-1' || inv.invoiceNumber === 'INV-2026-089'
+    );
+    if (!northstar) return;
+    if (northstar.status === 'Paid') {
+      setAlerts((prev) => prev.filter((a) => a.id !== 'alert-1'));
+    } else {
+      const originalAlert = INITIAL_ALERTS.find((a) => a.id === 'alert-1');
+      if (originalAlert) {
+        setAlerts((prev) => (prev.some((a) => a.id === 'alert-1') ? prev : [originalAlert, ...prev]));
+      }
+    }
+  }, []);
+
+  const loadInvoices = useCallback(async (signal?: AbortSignal) => {
+    setInvoicesLoading(true);
+    setInvoicesError(null);
+    try {
+      const result = await fetchInvoices({ limit: 200 }, signal);
+      setInvoices(result.items);
+      syncOverdueAlertWithInvoices(result.items);
+    } catch (err) {
+      if ((err instanceof DOMException && err.name === 'AbortError') || signal?.aborted) return;
+      const message =
+        err instanceof Error ? err.message : 'Failed to load invoices from the backend API.';
+      setInvoicesError(message);
+    } finally {
+      if (!signal?.aborted) {
+        setInvoicesLoading(false);
+      }
+    }
+  }, [syncOverdueAlertWithInvoices]);
+
+  const syncDocumentsAlert = useCallback((latestDocs: TradeDocument[]) => {
+    const certDoc = latestDocs.find((d) => d.externalId === 'doc-1' || d.id === 'doc-1');
+    if (!certDoc) return;
+    if (certDoc.status === 'Complete') {
+      setAlerts((prev) => prev.filter((a) => a.id !== 'alert-3'));
+    } else {
+      const originalAlert = INITIAL_ALERTS.find((a) => a.id === 'alert-3');
+      if (originalAlert) {
+        setAlerts((prev) => (prev.some((a) => a.id === 'alert-3') ? prev : [...prev, originalAlert]));
+      }
+    }
+  }, []);
+
+  const loadDocuments = useCallback(async (signal?: AbortSignal) => {
+    setDocumentsLoading(true);
+    setDocumentsError(null);
+    try {
+      const result = await fetchDocuments(undefined, signal);
+      setDocuments(result.items);
+      syncDocumentsAlert(result.items);
+    } catch (err) {
+      if ((err instanceof DOMException && err.name === 'AbortError') || signal?.aborted) return;
+      const message =
+        err instanceof Error ? err.message : 'Failed to load trade documents from PostgreSQL.';
+      setDocuments([]);
+      setDocumentsError(message);
+    } finally {
+      if (!signal?.aborted) {
+        setDocumentsLoading(false);
+      }
+    }
+  }, [syncDocumentsAlert]);
+
+  const loadFxOverview = useCallback(async (signal?: AbortSignal) => {
+    setFxLoading(true);
+    setFxError(null);
+    try {
+      const overview = await fetchOverview({}, signal);
+      setFxExposures(overview.fxExposures);
+      setFxAsOfDate(overview.convertedOutstanding?.conversion_date || overview.asOfDate);
+    } catch (err) {
+      if ((err instanceof DOMException && err.name === 'AbortError') || signal?.aborted) return;
+      const message =
+        err instanceof Error ? err.message : 'Failed to load FX exposure records from PostgreSQL.';
+      setFxExposures([]);
+      setFxError(message);
+    } finally {
+      if (!signal?.aborted) {
+        setFxLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadInvoices(controller.signal);
+    loadDocuments(controller.signal);
+    return () => controller.abort();
+  }, [loadInvoices, loadDocuments]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadFxOverview(controller.signal);
+    return () => controller.abort();
+  }, [loadFxOverview, invoiceRefreshKey]);
 
   const removeToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
+  const handleSelectInvoice = useCallback(async (invoice: Invoice) => {
+    setSelectedInvoice(invoice);
+    try {
+      const fresh = await fetchInvoiceById(invoice.id);
+      setSelectedInvoice((current) => (current && current.id === fresh.id ? fresh : current));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to refresh invoice details.';
+      addToast('error', 'Failed to Refresh Invoice', message);
+    }
+  }, [addToast]);
+
   const handleNavigate = (tab: NavigationTab, relatedId?: string) => {
     setCurrentTab(tab);
     setMobileMenuOpen(false);
     if (tab === 'invoices' && relatedId) {
-      const targetInvoice = invoices.find((inv) => inv.id === relatedId);
+      const targetInvoice = invoices.find(
+        (inv) => inv.id === relatedId || inv.externalId === relatedId
+      );
       if (targetInvoice) {
-        setSelectedInvoice(targetInvoice);
+        handleSelectInvoice(targetInvoice);
       }
     } else if (tab === 'documents' && relatedId) {
-      const targetDoc = documents.find((doc) => doc.id === relatedId);
+      const targetDoc = documents.find(
+        (doc) => doc.id === relatedId || doc.externalId === relatedId
+      );
       if (targetDoc) {
         setSelectedDocument(targetDoc);
+      } else {
+        fetchDocumentDetail(relatedId)
+          .then((res) => {
+            setSelectedDocument(res.document);
+            setDocuments((prev) =>
+              prev.some((d) => d.id === res.document.id) ? prev : [res.document, ...prev]
+            );
+          })
+          .catch((err) => {
+            const message =
+              err instanceof Error ? err.message : 'Unable to load referenced document details.';
+            addToast('error', 'Document Lookup Failed', message);
+          });
       }
     }
   };
 
-  // Mark as Paid Workflow with Confirmation & Undo (Rules 4, 5, 6)
+  // Mark as Paid Workflow with Confirmation, PostgreSQL Persistence & Undo (Rules 4, 5, 6)
   const handleRequestMarkAsPaid = (invoice: Invoice) => {
     setInvoiceToConfirmPay(invoice);
   };
 
-  const handleConfirmMarkAsPaid = () => {
-    if (!invoiceToConfirmPay) return;
+  const handleUndoMarkAsPaid = async (
+    invoiceId: string,
+    revertToStatus: InvoiceStatus,
+    invNumber: string,
+    customer: string
+  ) => {
+    setIsUpdatingInvoiceStatus(true);
+    try {
+      const result = await updateInvoiceStatus(invoiceId, revertToStatus, true);
+      if (selectedInvoice && selectedInvoice.id === invoiceId) {
+        setSelectedInvoice(result.invoice);
+      }
+      await loadInvoices();
+      setInvoiceRefreshKey((k) => k + 1);
+      addToast(
+        'info',
+        'Action Undone',
+        `Invoice ${invNumber} for ${customer} restored to ${revertToStatus} in PostgreSQL.`
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to undo invoice settlement.';
+      addToast('error', 'Undo Failed', message);
+    } finally {
+      setIsUpdatingInvoiceStatus(false);
+    }
+  };
+
+  const handleConfirmMarkAsPaid = async () => {
+    if (!invoiceToConfirmPay || isUpdatingInvoiceStatus) return;
 
     const targetInvoice = invoiceToConfirmPay;
     const targetId = targetInvoice.id;
@@ -102,100 +264,61 @@ export function App() {
     const customer = targetInvoice.customer;
     const originalStatus = targetInvoice.status;
 
-    // Update invoice status in state
-    setInvoices((prev) =>
-      prev.map((inv) =>
-        inv.id === targetId ? { ...inv, status: 'Paid' as const } : inv
-      )
-    );
+    setIsUpdatingInvoiceStatus(true);
+    try {
+      const result = await updateInvoiceStatus(targetId, 'Paid', true);
+      if (selectedInvoice && selectedInvoice.id === targetId) {
+        setSelectedInvoice(result.invoice);
+      }
+      setInvoiceToConfirmPay(null);
+      await loadInvoices();
+      setInvoiceRefreshKey((k) => k + 1);
 
-    // Update selected invoice if open
-    if (selectedInvoice && selectedInvoice.id === targetId) {
-      setSelectedInvoice((prev) => (prev ? { ...prev, status: 'Paid' as const } : null));
-    }
-
-    // Dismiss overdue alert if it was Northstar (inv-1)
-    if (targetId === 'inv-1') {
-      setAlerts((prev) => prev.filter((a) => a.id !== 'alert-1'));
-    }
-
-    setInvoiceToConfirmPay(null);
-
-    // Informative Feedback with Action Reversal (Rules 3, 6)
-    addToast(
-      'success',
-      'Invoice Reconciled as Paid',
-      `Invoice ${invNumber} for ${customer} has been updated to Paid in the prototype state.`,
-      () => handleUndoMarkAsPaid(targetId, originalStatus, invNumber, customer),
-      'Undo Settlement'
-    );
-  };
-
-  const handleUndoMarkAsPaid = (
-    invoiceId: string,
-    revertToStatus: InvoiceStatus,
-    invNumber: string,
-    customer: string
-  ) => {
-    setInvoices((prev) =>
-      prev.map((inv) =>
-        inv.id === invoiceId ? { ...inv, status: revertToStatus } : inv
-      )
-    );
-
-    if (selectedInvoice && selectedInvoice.id === invoiceId) {
-      setSelectedInvoice((prev) =>
-        prev ? { ...prev, status: revertToStatus } : null
+      addToast(
+        'success',
+        'Invoice Reconciled as Paid',
+        `Invoice ${invNumber} for ${customer} was updated to Paid in PostgreSQL (simulated demo action).`,
+        () => handleUndoMarkAsPaid(targetId, originalStatus, invNumber, customer),
+        'Undo Settlement'
       );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to update invoice status.';
+      addToast('error', 'Status Update Failed', message);
+    } finally {
+      setIsUpdatingInvoiceStatus(false);
     }
-
-    // Restore alert if inv-1 was reverted to Overdue
-    if (invoiceId === 'inv-1') {
-      const originalAlert = INITIAL_ALERTS.find((a) => a.id === 'alert-1');
-      if (originalAlert) {
-        setAlerts((prev) => {
-          if (prev.some((a) => a.id === 'alert-1')) return prev;
-          return [originalAlert, ...prev];
-        });
-      }
-    }
-
-    addToast(
-      'info',
-      'Action Undone',
-      `Invoice ${invNumber} for ${customer} restored to ${revertToStatus} status.`
-    );
   };
 
-  const handleRevertInvoiceStatus = (invoice: Invoice) => {
-    const initialMatch = INITIAL_INVOICES.find((i) => i.id === invoice.id);
-    const targetStatus: InvoiceStatus = initialMatch?.status || 'Upcoming';
+  const handleRevertInvoiceStatus = async (invoice: Invoice) => {
+    if (isUpdatingInvoiceStatus) return;
 
-    setInvoices((prev) =>
-      prev.map((inv) =>
-        inv.id === invoice.id ? { ...inv, status: targetStatus } : inv
-      )
-    );
+    const refDate = invoice.referenceDate || fxAsOfDate || '2026-10-26';
+    const targetStatus: InvoiceStatus =
+      invoice.externalId === 'inv-4'
+        ? 'Due soon'
+        : invoice.isPastDue || invoice.isOverdueByDate || invoice.dueDate < refDate
+        ? 'Overdue'
+        : 'Upcoming';
 
-    if (selectedInvoice && selectedInvoice.id === invoice.id) {
-      setSelectedInvoice((prev) => (prev ? { ...prev, status: targetStatus } : null));
-    }
-
-    if (invoice.id === 'inv-1') {
-      const originalAlert = INITIAL_ALERTS.find((a) => a.id === 'alert-1');
-      if (originalAlert) {
-        setAlerts((prev) => {
-          if (prev.some((a) => a.id === 'alert-1')) return prev;
-          return [originalAlert, ...prev];
-        });
+    setIsUpdatingInvoiceStatus(true);
+    try {
+      const result = await updateInvoiceStatus(invoice.id, targetStatus, true);
+      if (selectedInvoice && selectedInvoice.id === invoice.id) {
+        setSelectedInvoice(result.invoice);
       }
+      await loadInvoices();
+      setInvoiceRefreshKey((k) => k + 1);
+      addToast(
+        'info',
+        'Invoice Status Reverted',
+        `Invoice ${invoice.invoiceNumber} reverted from Paid to ${targetStatus} in PostgreSQL.`
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to revert invoice status.';
+      addToast('error', 'Revert Failed', message);
+    } finally {
+      setIsUpdatingInvoiceStatus(false);
     }
-
-    addToast(
-      'info',
-      'Invoice Status Reverted',
-      `Invoice ${invoice.invoiceNumber} reverted from Paid to ${targetStatus}.`
-    );
   };
 
   // Update Document Status Workflow with Undo (Rule 6)
@@ -211,7 +334,7 @@ export function App() {
     );
 
     // If doc-1 was marked as complete, clear the missing doc alert; if reverted back, restore it
-    if (docId === 'doc-1') {
+    if (docId === 'doc-1' || targetDoc.externalId === 'doc-1') {
       if (newStatus === 'Complete') {
         setAlerts((prev) => prev.filter((a) => a.id !== 'alert-3'));
       } else {
@@ -265,48 +388,54 @@ export function App() {
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {currentTab === 'overview' && (
             <OverviewScreen
-              invoices={invoices}
+              refreshTrigger={invoiceRefreshKey}
               alerts={alerts}
-              cashFlowData={cashFlowData}
-              fxRecords={FX_EXPOSURE_RECORDS}
               onNavigate={handleNavigate}
-              onSelectInvoice={(inv) => setSelectedInvoice(inv)}
+              onSelectInvoice={handleSelectInvoice}
             />
           )}
 
           {currentTab === 'invoices' && (
             <InvoicesScreen
-              invoices={invoices}
-              onSelectInvoice={(inv) => setSelectedInvoice(inv)}
+              refreshTrigger={invoiceRefreshKey}
+              isUpdatingStatus={isUpdatingInvoiceStatus}
+              onSelectInvoice={handleSelectInvoice}
               onRequestMarkAsPaid={handleRequestMarkAsPaid}
             />
           )}
 
           {currentTab === 'fx-risk' && (
-            <FXRiskScreen fxRecords={FX_EXPOSURE_RECORDS} />
+            <FXRiskScreen
+              fxRecords={fxExposures}
+              isLoading={fxLoading}
+              error={fxError}
+              asOfDate={fxAsOfDate}
+              onRetry={() => {
+                void loadFxOverview();
+              }}
+            />
           )}
 
           {currentTab === 'cash-flow' && (
-            <CashFlowScreen cashFlowData={cashFlowData} />
+            <CashFlowScreen />
           )}
 
           {currentTab === 'documents' && (
             <DocumentsScreen
               documents={documents}
+              isLoading={documentsLoading}
+              error={documentsError}
+              onRefreshDocuments={() => {
+                void loadDocuments();
+              }}
               onSelectDocument={(doc) => setSelectedDocument(doc)}
               onUpdateStatus={handleUpdateDocumentStatus}
+              onNotify={addToast}
             />
           )}
 
           {currentTab === 'copilot' && (
-            <CopilotScreen
-              invoices={invoices}
-              documents={documents}
-              cashFlowData={cashFlowData}
-              fxRecords={FX_EXPOSURE_RECORDS}
-              onNavigate={handleNavigate}
-              onSelectInvoice={(inv) => setSelectedInvoice(inv)}
-            />
+            <CopilotScreen chat={copilotChat} onNavigate={handleNavigate} />
           )}
         </main>
       </div>
@@ -314,6 +443,7 @@ export function App() {
       {/* Invoice Detail Modal */}
       <InvoiceDetailModal
         invoice={selectedInvoice}
+        isUpdatingStatus={isUpdatingInvoiceStatus}
         onClose={() => setSelectedInvoice(null)}
         onRequestMarkAsPaid={handleRequestMarkAsPaid}
         onRequestRevertStatus={handleRevertInvoiceStatus}
@@ -332,13 +462,14 @@ export function App() {
         title="Confirm Invoice Settlement"
         description={
           invoiceToConfirmPay
-            ? `Are you sure you want to mark Invoice ${invoiceToConfirmPay.invoiceNumber} (${invoiceToConfirmPay.customer} - ${invoiceToConfirmPay.currency} ${invoiceToConfirmPay.amount.toLocaleString()}) as Paid? This will recalculate overdue metrics and outstanding receivables.`
+            ? `Are you sure you want to mark Invoice ${invoiceToConfirmPay.invoiceNumber} (${invoiceToConfirmPay.customer} - ${invoiceToConfirmPay.currency} ${invoiceToConfirmPay.amount.toLocaleString()}) as Paid? This will persist the simulated status in PostgreSQL and recalculate overdue metrics.`
             : ''
         }
         confirmLabel="Mark as Paid"
         cancelLabel="Cancel"
+        isSubmitting={isUpdatingInvoiceStatus}
         onConfirm={handleConfirmMarkAsPaid}
-        onCancel={() => setInvoiceToConfirmPay(null)}
+        onCancel={() => !isUpdatingInvoiceStatus && setInvoiceToConfirmPay(null)}
       />
 
       {/* Toast Notification Container */}
