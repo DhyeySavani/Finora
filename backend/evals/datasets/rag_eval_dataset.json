@@ -1,0 +1,175 @@
+{
+  "dataset_name": "finora_demo_rag_eval_v1",
+  "description": "Curated retrieval evaluation queries grounded strictly in Finora's 4 synthetic demo trade documents.",
+  "corpus_files": [
+    "01_meridian_export_payment_terms_guide.pdf",
+    "02_export_shipping_and_port_instructions.md",
+    "03_trade_compliance_export_checklist.txt",
+    "04_documentary_credit_presentation_notes.md"
+  ],
+  "cases": [
+    {
+      "id": "rag-01",
+      "category": "payment_terms",
+      "query": "What are Meridian Textiles' standard invoice payment terms for North American, European, and Pacific accounts?",
+      "expected_sources": ["01_meridian_export_payment_terms_guide.pdf"],
+      "expected_pages": [1],
+      "expected_facts": ["Net 30", "Net 35", "Kyoto Home Goods"],
+      "metadata_filters": {},
+      "should_find_evidence": true
+    },
+    {
+      "id": "rag-02",
+      "category": "fx_valuation_policy",
+      "query": "How does Meridian Textiles value multi-currency receivables in INR without mixing raw receivable currencies?",
+      "expected_sources": ["01_meridian_export_payment_terms_guide.pdf"],
+      "expected_pages": [1],
+      "expected_facts": ["85.00", "99.00", "113.00"],
+      "metadata_filters": {},
+      "should_find_evidence": true
+    },
+    {
+      "id": "rag-03",
+      "category": "overdue_escalation",
+      "query": "What are Meridian Textiles' overdue receivables escalation rules at 1 to 7 days, 8 to 14 days, and over 15 days past due?",
+      "expected_sources": ["01_meridian_export_payment_terms_guide.pdf"],
+      "expected_pages": [2],
+      "expected_facts": ["courtesy reminder", "accounts-payable lead", "shipment hold"],
+      "metadata_filters": {},
+      "should_find_evidence": true
+    },
+    {
+      "id": "rag-04",
+      "category": "paraphrased_seasonal_cashflow",
+      "query": "Why does Meridian plan for higher cash outflows in January 2027 compared to collections?",
+      "expected_sources": ["01_meridian_export_payment_terms_guide.pdf"],
+      "expected_pages": [2],
+      "expected_facts": ["raw cotton procurement", "January 2027", "loom maintenance"],
+      "metadata_filters": {},
+      "should_find_evidence": true
+    },
+    {
+      "id": "rag-05",
+      "category": "port_gate_in_shipping",
+      "query": "How many hours before vessel cut-off must freight forwarders coordinate trailer gate-in at Mundra and Nhava Sheva?",
+      "expected_sources": ["02_export_shipping_and_port_instructions.md"],
+      "expected_pages": [],
+      "expected_facts": ["48 hours", "INMUN", "INNSA"],
+      "metadata_filters": {},
+      "should_find_evidence": true
+    },
+    {
+      "id": "rag-06",
+      "category": "shipment_documents_routing",
+      "query": "Which ocean carrier and batch details are specified for Northstar Retail shipment EXP-2026-388?",
+      "expected_sources": ["02_export_shipping_and_port_instructions.md"],
+      "expected_pages": [],
+      "expected_facts": ["Hanjin 4120", "Batch #B-409", "Ocean Bill of Lading"],
+      "metadata_filters": {},
+      "should_find_evidence": true
+    },
+    {
+      "id": "rag-07",
+      "category": "export_compliance_coo",
+      "query": "How many business days before port arrival must a Certificate of Origin form be submitted to the Export Inspection Council for stamp and seal?",
+      "expected_sources": ["03_trade_compliance_export_checklist.txt"],
+      "expected_pages": [],
+      "expected_facts": ["5 business days", "Export Inspection Council"],
+      "metadata_filters": {},
+      "should_find_evidence": true
+    },
+    {
+      "id": "rag-08",
+      "category": "export_compliance_hs_code",
+      "query": "Which 8-digit HS tariff classification and buyer are cited in the ICEGATE Shipping Bill review checklist?",
+      "expected_sources": ["03_trade_compliance_export_checklist.txt"],
+      "expected_pages": [],
+      "expected_facts": ["5208.52", "Greenfield Trading", "GBFXT"],
+      "metadata_filters": {},
+      "should_find_evidence": true
+    },
+    {
+      "id": "rag-09",
+      "category": "quality_inspection",
+      "query": "What third-party quality inspection tests must be completed prior to container stuffing for Nova Living EXP-2026-465?",
+      "expected_sources": ["03_trade_compliance_export_checklist.txt"],
+      "expected_pages": [],
+      "expected_facts": ["SGS", "tensile strength", "FRLEH"],
+      "metadata_filters": {},
+      "should_find_evidence": true
+    },
+    {
+      "id": "rag-10",
+      "category": "cargo_insurance",
+      "query": "What percentage of CIF invoice value must the Marine Cargo Insurance Policy cover under Institute Cargo Clauses (A)?",
+      "expected_sources": [
+        "03_trade_compliance_export_checklist.txt",
+        "04_documentary_credit_presentation_notes.md"
+      ],
+      "expected_pages": [],
+      "expected_facts": ["110%", "Clauses (A)", "CIF"],
+      "metadata_filters": {},
+      "should_find_evidence": true
+    },
+    {
+      "id": "rag-11",
+      "category": "documentary_credit_discrepancy",
+      "query": "Within how many business days must a negotiating or collecting bank L/C discrepancy be escalated to the Finance Manager?",
+      "expected_sources": ["04_documentary_credit_presentation_notes.md"],
+      "expected_pages": [],
+      "expected_facts": ["2 business days", "Finance Manager"],
+      "metadata_filters": {},
+      "should_find_evidence": true
+    },
+    {
+      "id": "rag-12",
+      "category": "paraphrased_lc_checks",
+      "query": "Which mistakes in buyer spelling, port codes, or currency totals must be verified before couriering documentary credit papers?",
+      "expected_sources": ["04_documentary_credit_presentation_notes.md"],
+      "expected_pages": [],
+      "expected_facts": ["USLGB", "DEHAM", "GBFXT"],
+      "metadata_filters": {},
+      "should_find_evidence": true
+    },
+    {
+      "id": "rag-13",
+      "category": "metadata_filter_doc_type_policy",
+      "query": "What are the receivable currencies and escalation steps for overdue accounts?",
+      "expected_sources": ["01_meridian_export_payment_terms_guide.pdf"],
+      "expected_pages": [1, 2],
+      "expected_facts": ["Net 30", "USD", "Overdue"],
+      "metadata_filters": {"doc_type": "Payment Policy"},
+      "should_find_evidence": true
+    },
+    {
+      "id": "rag-14",
+      "category": "metadata_filter_doc_type_logistics",
+      "query": "Which shipping carrier serves Alpine Imports container consignments to Hamburg?",
+      "expected_sources": ["02_export_shipping_and_port_instructions.md"],
+      "expected_pages": [],
+      "expected_facts": ["CMA CGM", "Alpine Imports", "DEHAM"],
+      "metadata_filters": {"doc_type": "Logistics Guide"},
+      "should_find_evidence": true
+    },
+    {
+      "id": "rag-15",
+      "category": "no_evidence_out_of_domain",
+      "query": "What is Meridian Textiles' penalty rate for lithium-ion battery air-freight dangerous goods in Brazil?",
+      "expected_sources": [],
+      "expected_pages": [],
+      "expected_facts": [],
+      "metadata_filters": {},
+      "should_find_evidence": false
+    },
+    {
+      "id": "rag-16",
+      "category": "no_evidence_metadata_isolation",
+      "query": "What are Meridian Textiles' overdue payment escalation rules?",
+      "expected_sources": [],
+      "expected_pages": [],
+      "expected_facts": [],
+      "metadata_filters": {"customer_name": "Northstar Retail"},
+      "should_find_evidence": false
+    }
+  ]
+}

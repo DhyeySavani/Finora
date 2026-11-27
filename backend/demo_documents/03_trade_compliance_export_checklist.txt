@@ -1,0 +1,20 @@
+FINORA TRADE COMPLIANCE PREPARATION CHECKLIST
+[DEMO DOCUMENT — SYNTHETIC TRADE REFERENCE ONLY]
+
+Purpose: Internal synthetic export readiness checklist for Meridian Textiles Pvt Ltd shipments. Note: This is illustrative demo training text and does not represent statutory or legal advice.
+
+1. Certificate of Origin Readiness
+- Confirm manufacturer declaration matches invoice customer name and destination port (example: Alpine Imports, Shipment EXP-2026-441, Hamburg DEHAM).
+- Submit completed Certificate of Origin form to the Export Inspection Council / Chamber desk for official stamp and seal at least 5 business days before port arrival.
+
+2. Export Declaration / Shipping Bill Review (ICEGATE Workflow)
+- Cross-check 8-digit HS tariff classification against textile weave specification before filing draft Shipping Bill (example: HS code 5208.52 for Greenfield Trading, Shipment EXP-2026-460, Nhava Sheva INNSA to Felixstowe GBFXT).
+- Verify freight FOB/CIF values match the commercial invoice currency exactly (USD, EUR, or GBP).
+
+3. Third-Party Quality Inspection Certificate
+- Schedule tensile strength and weave conformity testing prior to container stuffing (example: SGS testing for Nova Living, Shipment EXP-2026-465, Le Havre FRLEH).
+- Retain signed lab conformity report before vessel departure.
+
+4. Cargo Insurance & Logistics Pack
+- Confirm Marine Cargo Insurance Policy under Institute Cargo Clauses (A) covers 110% of CIF invoice value before vessel sailing (example: Pacific Home Co EXP-2026-452).
+- Archive verified Packing List & Weight Slip together with the signed Commercial Invoice.

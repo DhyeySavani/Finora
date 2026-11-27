@@ -1,0 +1,159 @@
+{
+  "dataset_name": "finora_financial_tool_eval_v1",
+  "description": "Deterministic financial evaluation cases grounded in seeded Finora PostgreSQL ledger data (2026-10-26 snapshot).",
+  "cases": [
+    {
+      "id": "fin-01",
+      "category": "overdue_invoice_count",
+      "tool": "get_overdue_invoices",
+      "arguments": {"target_currency": "INR", "fx_as_of_date": "2026-10-26"},
+      "expected": {
+        "overdue_count": 3,
+        "invoice_numbers": ["INV-2026-082", "INV-2026-085", "INV-2026-089"],
+        "currency": "USD",
+        "usd_total": "18600.00",
+        "converted_inr_total": "1581000.00",
+        "converted_inr_lakhs": "15.81"
+      }
+    },
+    {
+      "id": "fin-02",
+      "category": "overdue_date_cutoff",
+      "tool": "get_overdue_invoices",
+      "arguments": {"reference_date": "2026-10-30"},
+      "expected": {
+        "overdue_count": 4,
+        "invoice_numbers": ["INV-2026-082", "INV-2026-085", "INV-2026-089", "INV-2026-091"],
+        "totals_by_currency": {"USD": "18600.00", "EUR": "8200.00"}
+      }
+    },
+    {
+      "id": "fin-03",
+      "category": "outstanding_balances_unmixed_and_fx",
+      "tool": "get_outstanding_balances_by_currency",
+      "arguments": {"target_currency": "INR", "fx_as_of_date": "2026-10-26"},
+      "expected": {
+        "totals_by_currency": {
+          "USD": {"invoice_count": 6, "total_amount": "94600.00"},
+          "EUR": {"invoice_count": 2, "total_amount": "14900.00"},
+          "GBP": {"invoice_count": 1, "total_amount": "4800.00"}
+        },
+        "converted_total_inr": "10058500.00"
+      }
+    },
+    {
+      "id": "fin-04",
+      "category": "customer_filtering",
+      "tool": "search_invoices",
+      "arguments": {"customer": "Alpine"},
+      "expected": {
+        "total_matching": 1,
+        "invoice_number": "INV-2026-091",
+        "customer": "Alpine Imports",
+        "currency": "EUR",
+        "amount": "8200.00",
+        "stored_status": "Due soon"
+      }
+    },
+    {
+      "id": "fin-05",
+      "category": "currency_filtering",
+      "tool": "search_invoices",
+      "arguments": {"currency": "GBP"},
+      "expected": {
+        "total_matching": 2,
+        "invoice_numbers": ["INV-2026-071", "INV-2026-096"]
+      }
+    },
+    {
+      "id": "fin-06",
+      "category": "invoice_detail_lookup",
+      "tool": "get_invoice_details",
+      "arguments": {"invoice_number": "INV-2026-089"},
+      "expected": {
+        "found": true,
+        "customer": "Northstar Retail",
+        "currency": "USD",
+        "amount": "12400.00",
+        "stored_status": "Overdue",
+        "payment_terms": "Net 30"
+      }
+    },
+    {
+      "id": "fin-07",
+      "category": "fx_rate_provenance",
+      "tool": "get_fx_rates",
+      "arguments": {"quote_currency": "INR"},
+      "expected": {
+        "found": true,
+        "rates": {
+          "USD": "85.000000",
+          "EUR": "99.000000",
+          "GBP": "113.000000"
+        },
+        "effective_date": "2026-10-26",
+        "is_illustrative": true
+      }
+    },
+    {
+      "id": "fin-08",
+      "category": "cash_flow_calculation",
+      "tool": "get_cash_flow_forecast",
+      "arguments": {"months": 6},
+      "expected": {
+        "currency": "INR",
+        "opening_balance": "2480000.00",
+        "total_inflows": "13500000.00",
+        "total_outflows": "11000000.00",
+        "total_net_change": "2500000.00",
+        "closing_balance": "4980000.00",
+        "deficit_months": ["Jan 2027"]
+      }
+    },
+    {
+      "id": "fin-09",
+      "category": "overview_kpi_parity",
+      "tool": "get_overview_summary",
+      "arguments": {"target_currency": "INR", "fx_as_of_date": "2026-10-26"},
+      "expected": {
+        "total_invoices": 11,
+        "outstanding_invoice_count": 9,
+        "paid_invoice_count": 2,
+        "overdue_invoice_count": 3,
+        "due_soon_invoice_count": 1,
+        "upcoming_invoice_count": 5,
+        "converted_outstanding_inr": "10058500.00"
+      }
+    },
+    {
+      "id": "fin-10",
+      "category": "missing_invoice_error_handling",
+      "tool": "get_invoice_details",
+      "arguments": {"invoice_number": "INV-9999-MISSING"},
+      "expected": {
+        "found": false,
+        "contains_error": true
+      }
+    },
+    {
+      "id": "fin-11",
+      "category": "missing_fx_rate_error_handling",
+      "tool": "get_fx_rates",
+      "arguments": {"base_currency": "INR", "quote_currency": "USD"},
+      "expected": {
+        "found": false,
+        "contains_error": true
+      }
+    },
+    {
+      "id": "fin-12",
+      "category": "argument_and_permission_validation",
+      "tool": "execute_sql",
+      "arguments": {"query": "DROP TABLE invoices"},
+      "expected": {
+        "blocked_unapproved_tool": true,
+        "invalid_limit_rejected": true
+      }
+    }
+  ]
+}
