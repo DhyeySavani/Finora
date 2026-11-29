@@ -8,6 +8,7 @@ import { AccessibleTooltip } from '../common/AccessibleTooltip';
 
 interface InvoiceDetailModalProps {
   invoice: Invoice | null;
+  isUpdatingStatus?: boolean;
   onClose: () => void;
   onRequestMarkAsPaid: (invoice: Invoice) => void;
   onRequestRevertStatus?: (invoice: Invoice) => void;
@@ -15,6 +16,7 @@ interface InvoiceDetailModalProps {
 
 export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
   invoice,
+  isUpdatingStatus = false,
   onClose,
   onRequestMarkAsPaid,
   onRequestRevertStatus,
@@ -30,8 +32,14 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
 
   if (!invoice) return null;
 
-  const rate = EXCHANGE_RATES[invoice.currency] || 85;
-  const inrAmount = invoice.amount * rate;
+  const rate =
+    invoice.amount > 0 && invoice.inrEquivalent > 0
+      ? Math.round((invoice.inrEquivalent / invoice.amount) * 100) / 100
+      : EXCHANGE_RATES[invoice.currency] || 85;
+  const inrAmount =
+    Number.isFinite(invoice.inrEquivalent) && invoice.inrEquivalent > 0
+      ? invoice.inrEquivalent
+      : invoice.amount * rate;
   const inrLakh = (inrAmount / 100000).toFixed(2);
 
   const getCurrencySymbol = (curr: string) => {
@@ -199,9 +207,9 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
             <div className="p-4 bg-[#EDF7F2] border border-[#BDE3D1] rounded-xl text-[#39765A] flex items-start gap-3">
               <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
               <div>
-                <strong className="block font-bold">Settled / Closed</strong>
+                <strong className="block font-bold">Settled / Closed (Simulated)</strong>
                 <p className="text-[11px] text-[#295641] mt-0.5">
-                  Funds recorded as received in full in local prototype state.
+                  Persisted as Paid in PostgreSQL{invoice.paidAt ? ` (${new Date(invoice.paidAt).toLocaleString()})` : ''}. No live banking transaction occurred.
                 </p>
               </div>
             </div>
@@ -211,7 +219,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
         {/* Modal Footer */}
         <div className="px-6 py-4 bg-[#F5F5F2] border-t border-[#E7E7E2] flex items-center justify-between">
           <div className="text-[11px] text-[#8B8D86]">
-            Illustrative sample record • Press <kbd className="px-1.5 py-0.5 bg-white rounded border border-[#E7E7E2] font-mono text-[10px]">Esc</kbd> to close
+            PostgreSQL record • Press <kbd className="px-1.5 py-0.5 bg-white rounded border border-[#E7E7E2] font-mono text-[10px]">Esc</kbd> to close
           </div>
           <div className="flex items-center gap-2.5">
             <button
@@ -222,8 +230,9 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
             </button>
             {invoice.status !== 'Paid' ? (
               <button
+                disabled={isUpdatingStatus}
                 onClick={() => onRequestMarkAsPaid(invoice)}
-                className="px-4 py-2 text-xs font-bold text-[#111111] bg-[#D9F83F] hover:bg-[#c8ea2e] rounded-lg transition-colors flex items-center gap-1.5 shadow-xs focus-visible:ring-2 focus-visible:ring-[#111111]"
+                className="px-4 py-2 text-xs font-bold text-[#111111] bg-[#D9F83F] hover:bg-[#c8ea2e] disabled:opacity-50 rounded-lg transition-colors flex items-center gap-1.5 shadow-xs focus-visible:ring-2 focus-visible:ring-[#111111]"
               >
                 <CheckCircle2 className="w-4 h-4 text-[#111111]" />
                 <span>Mark as Paid</span>
@@ -231,12 +240,13 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
             ) : (
               onRequestRevertStatus && (
                 <button
+                  disabled={isUpdatingStatus}
                   onClick={() => onRequestRevertStatus(invoice)}
-                  className="px-3 py-2 text-xs font-semibold text-[#111111] bg-white border border-[#E7E7E2] hover:bg-[#F5F5F2] rounded-lg transition-colors flex items-center gap-1.5"
+                  className="px-3 py-2 text-xs font-semibold text-[#111111] bg-white border border-[#E7E7E2] hover:bg-[#F5F5F2] disabled:opacity-50 rounded-lg transition-colors flex items-center gap-1.5"
                   title="Revert status to Unpaid / Overdue"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Revert to Unpaid</span>
+                  <span>{isUpdatingStatus ? 'Reverting...' : 'Revert to Unpaid'}</span>
                 </button>
               )
             )}

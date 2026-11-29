@@ -12,15 +12,22 @@ export type InvoiceStatus = 'Paid' | 'Upcoming' | 'Due soon' | 'Overdue';
 
 export interface Invoice {
   id: string;
+  externalId?: string;
   invoiceNumber: string;
   customer: string;
   country: string;
   currency: 'USD' | 'EUR' | 'GBP';
   amount: number;
+  amountDecimal?: string;
   inrEquivalent: number;
   issueDate: string;
   dueDate: string;
   status: InvoiceStatus;
+  isPastDue?: boolean;
+  isOverdueByDate?: boolean;
+  daysPastDue?: number;
+  referenceDate?: string;
+  paidAt?: string | null;
   paymentTerms: string;
   description: string;
   shippingReference: string;
@@ -29,11 +36,20 @@ export interface Invoice {
 
 export type DocumentStatus = 'Complete' | 'Pending' | 'Missing';
 
+export type DocumentIndexingStatus =
+  | 'metadata_only'
+  | 'pending'
+  | 'indexed'
+  | 'needs_ocr'
+  | 'failed';
+
 export interface TradeDocument {
   id: string;
+  externalId?: string;
   name: string;
   type: string;
   customer: string;
+  customerId?: string | null;
   shipmentRef: string;
   destinationPort: string;
   originPort: string;
@@ -42,6 +58,15 @@ export interface TradeDocument {
   deadlineDate: string;
   issuingAuthority: string;
   notes: string;
+  sourceFilename?: string | null;
+  mimeType?: string | null;
+  fileSizeBytes?: number | null;
+  indexingStatus?: DocumentIndexingStatus;
+  indexingError?: string | null;
+  pageCount?: number | null;
+  chunkCount?: number;
+  isDemoDocument?: boolean;
+  indexedAt?: string | null;
 }
 
 export interface AlertItem {
@@ -86,10 +111,39 @@ export interface ChatAction {
   invoiceToOpen?: Invoice;
 }
 
+export interface AgentCurrencyBreakdown {
+  currency: Currency;
+  amount: string;
+  invoiceCount: number | null;
+  rateToInr: string | null;
+  rateEffectiveDate: string | null;
+}
+
+export interface AgentDocumentCitation {
+  documentId: string;
+  chunkId: string;
+  documentName: string;
+  sourceFilename: string | null;
+  docType: string;
+  chunkIndex: number;
+  pageNumber: number | null;
+  sectionTitle: string | null;
+  excerpt: string;
+  similarityScore: number | null;
+  isDemoDocument: boolean;
+}
+
 export interface ChatMessage {
   id: string;
   sender: 'user' | 'assistant';
   timestamp: string;
   text: string;
+  dataAsOf?: string;
+  currencyBreakdown?: AgentCurrencyBreakdown[];
+  citations?: AgentDocumentCitation[];
+  toolsUsed?: string[];
+  warnings?: string[];
+  isSimulatedData?: boolean;
+  model?: string;
   suggestedAction?: ChatAction;
 }

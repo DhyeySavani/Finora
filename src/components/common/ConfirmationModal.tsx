@@ -9,6 +9,7 @@ interface ConfirmationModalProps {
   confirmLabel?: string;
   cancelLabel?: string;
   isDestructive?: boolean;
+  isSubmitting?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -20,6 +21,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   confirmLabel = 'Confirm Action',
   cancelLabel = 'Cancel',
   isDestructive = false,
+  isSubmitting = false,
   onConfirm,
   onCancel,
 }) => {
@@ -69,7 +71,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
         <div className="p-5 text-xs text-[#8B8D86] leading-relaxed space-y-3">
           <p id="confirm-modal-desc" className="text-[#111111] text-xs leading-relaxed">{description}</p>
           <div className="p-3 rounded-lg bg-[#F5F5F2] border border-[#E7E7E2] text-[11px] text-[#8B8D86]">
-            <span className="font-bold text-[#111111]">Prototype Notice:</span> This action updates the local prototype state and recalculates dashboard summaries. No live banking transaction will be initiated. Reversible via Undo.
+            <span className="font-bold text-[#111111]">Simulation Notice:</span> This action persists a simulated status change to PostgreSQL and refreshes dashboard summaries. No live banking transaction will be initiated. Reversible via Undo.
           </div>
         </div>
 
@@ -77,21 +79,23 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
           <button
             ref={cancelBtnRef}
             type="button"
+            disabled={isSubmitting}
             onClick={onCancel}
-            className="px-4 py-2 text-xs font-semibold text-[#111111] bg-white border border-[#E7E7E2] hover:bg-[#EBEBE6] rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-[#111111]"
+            className="px-4 py-2 text-xs font-semibold text-[#111111] bg-white border border-[#E7E7E2] hover:bg-[#EBEBE6] disabled:opacity-50 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-[#111111]"
           >
             {cancelLabel} (Esc)
           </button>
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={onConfirm}
-            className={`px-4 py-2 text-xs font-bold rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-[#111111] ${
+            className={`px-4 py-2 text-xs font-bold rounded-lg transition-colors disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[#111111] ${
               isDestructive
                 ? 'bg-[#B94A48] hover:bg-[#963735] text-white'
                 : 'bg-[#D9F83F] hover:bg-[#c8ea2e] text-[#111111]'
             }`}
           >
-            {confirmLabel}
+            {isSubmitting ? 'Saving...' : confirmLabel}
           </button>
         </div>
       </div>
