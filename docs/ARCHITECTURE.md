@@ -118,7 +118,7 @@ flowchart TD
 
 ## 7. Grounding, Financial Precision & Security Controls
 
-1. **Verified Citation Provenance (`orchestrator.py` `_validate_and_attach_citations`):**
+1. **Verified Citation Provenance (`orchestrator.py` `validate_and_resolve_citations`):**
    - Citations emitted by `qwen3:4b-instruct` are accepted **only** if `(chunk_id, document_id, source_filename, page_number)` exactly match chunks returned by `search_trade_documents` in the current turn or persisted turn history.
    - Any mismatched/invented citation is stripped and appended to `warnings`.
    - When the model reports no evidence (`_NO_EVIDENCE_RE`), all candidate citations are cleared so ungrounded chips never appear in the UI.

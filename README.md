@@ -99,7 +99,7 @@ The frontend stores only the active `conversation_id` UUID in `sessionStorage` (
 
 - **Arbitrary-Precision Monetary Arithmetic:** Invoice amounts, INR equivalents, and FX rates use `Decimal` values quantized cleanly (`ROUND_HALF_UP`) and serialized as formatted strings to prevent JavaScript float drift.
 - **Multi-Currency Safety:** Co-Pilot prompts and FX services forbid adding USD, EUR, GBP, and INR without explicit `rate_to_inr` and `rate_effective_date` provenance (`2026-10-26` snapshot).
-- **Server-Side Citation Provenance (`_validate_and_attach_citations`):** Every citation in `AgentLLMOutput.citations` must match an actual `chunk_id`, `document_id`, `page_number`, and `source_filename` returned by PostgreSQL retrieval in that conversation. Invented citations are stripped with explicit warning notices; no-evidence responses clear citations automatically; document text is treated strictly as untrusted data to defend against prompt injection.
+- **Server-Side Citation Provenance (`validate_and_resolve_citations`):** Every citation in `AgentLLMOutput.citations` must match an actual `chunk_id`, `document_id`, `page_number`, and `source_filename` returned by PostgreSQL retrieval in that conversation. Invented citations are stripped with explicit warning notices; no-evidence responses clear citations automatically; document text is treated strictly as untrusted data to defend against prompt injection.
 
 ---
 
